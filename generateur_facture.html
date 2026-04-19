@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Générateur de facture</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
+:root{--ink:#0f0f0f;--ink2:#444;--ink3:#888;--line:#e2e2e2;--surface:#fafaf8;--white:#ffffff;--accent:#1a1a1a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:#f0ede8;color:var(--ink);min-height:100vh;padding:2rem 1rem}
+.app{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:420px 1fr;gap:2rem;align-items:start}
+.form-panel{background:var(--white);border-radius:16px;padding:2rem;border:1px solid var(--line)}
+.form-title{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--ink3);margin-bottom:1.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
+.section-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);margin:1.25rem 0 .6rem}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;color:var(--ink3);margin-bottom:3px;font-weight:500}
+.field input,.field select,.field textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-family:'DM Sans',sans-serif;color:var(--ink);background:var(--surface);transition:border-color .15s;outline:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--ink);background:var(--white)}
+.field textarea{resize:vertical;min-height:60px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tva-toggle{display:flex;align-items:center;gap:10px;padding:10px 0}
+.tva-toggle label{font-size:13px;color:var(--ink2);cursor:pointer}
+.tva-toggle input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:var(--ink)}
+.lignes-header{display:grid;grid-template-columns:1fr 80px 90px 32px;gap:6px;font-size:11px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.ligne-row{display:grid;grid-template-columns:1fr 80px 90px 32px;gap:6px;margin-bottom:6px;align-items:center}
+.ligne-row input{padding:7px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-family:'DM Sans',sans-serif;background:var(--surface);color:var(--ink);outline:none;width:100%}
+.ligne-row input:focus{border-color:var(--ink);background:var(--white)}
+.remove-btn{width:28px;height:28px;border:1px solid var(--line);border-radius:6px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink3);font-size:16px;transition:all .15s;flex-shrink:0}
+.remove-btn:hover{background:#fdecea;border-color:#f5a0a0;color:#a32d2d}
+.add-ligne-btn{width:100%;padding:8px;border:1px dashed var(--line);border-radius:8px;background:transparent;cursor:pointer;font-size:12px;color:var(--ink3);font-family:'DM Sans',sans-serif;transition:all .15s;margin-top:4px}
+.add-ligne-btn:hover{border-color:var(--ink3);color:var(--ink);background:var(--surface)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--line)}
+.btn{padding:10px 16px;border-radius:8px;font-size:13px;font-weight:500;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn-outline{border:1px solid var(--ink);background:transparent;color:var(--ink)}
+.btn-outline:hover{background:var(--ink);color:var(--white)}
+.btn-solid{border:1px solid var(--ink);background:var(--ink);color:var(--white)}
+.btn-solid:hover{background:#333;border-color:#333}
+
+/* Import CSV banner */
+.import-banner{background:#f0f7ff;border:1px solid #b5d4f4;border-radius:10px;padding:12px 14px;margin-bottom:1rem}
+.import-banner-title{font-size:12px;font-weight:600;color:#0C447C;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.import-banner p{font-size:12px;color:#185FA5;line-height:1.5;margin-bottom:8px}
+.import-drop{border:2px dashed #85B7EB;border-radius:8px;padding:14px;text-align:center;cursor:pointer;transition:all .15s;background:var(--white)}
+.import-drop:hover,.import-drop.drag-over{border-color:#185FA5;background:#E6F1FB}
+.import-drop p{font-size:12px;color:#185FA5;font-weight:500}
+.import-drop span{font-size:11px;color:#888;display:block;margin-top:2px}
+.import-drop input[type=file]{display:none}
+.import-success{background:#EAF3DE;border:1px solid #97C459;border-radius:8px;padding:8px 12px;font-size:12px;color:#27500A;margin-top:6px;display:none}
+
+/* Preview */
+.preview-panel{position:sticky;top:2rem}
+.preview-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--ink3);margin-bottom:.75rem}
+#facture{background:var(--white);border-radius:12px;overflow:hidden;border:1px solid var(--line);font-family:'DM Sans',sans-serif}
+.facture-header{background:var(--ink);color:var(--white);padding:2.5rem 2.5rem 2rem;display:grid;grid-template-columns:1fr auto;align-items:start;gap:2rem}
+.artisan-name{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-bottom:4px}
+.artisan-details{font-size:12px;opacity:.65;line-height:1.7;font-family:'DM Mono',monospace}
+.facture-meta{text-align:right}
+.facture-word{font-size:11px;text-transform:uppercase;letter-spacing:.12em;opacity:.5;margin-bottom:4px}
+.facture-num{font-family:'DM Mono',monospace;font-size:20px;font-weight:500;letter-spacing:.05em}
+.facture-date{font-size:12px;opacity:.6;margin-top:6px;font-family:'DM Mono',monospace}
+.facture-body{padding:2rem 2.5rem}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-bottom:2rem;padding-bottom:2rem;border-bottom:1px solid var(--line)}
+.partie-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--ink3);margin-bottom:8px}
+.partie-name{font-size:15px;font-weight:600;margin-bottom:4px;color:var(--ink)}
+.partie-details{font-size:12px;color:var(--ink2);line-height:1.7;font-family:'DM Mono',monospace}
+.mission-bloc{background:var(--surface);border-radius:10px;padding:1rem 1.25rem;margin-bottom:2rem;border:1px solid var(--line)}
+.mission-titre-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--ink3);margin-bottom:6px}
+.mission-titre-val{font-size:14px;font-weight:500;color:var(--ink);margin-bottom:4px}
+.mission-desc{font-size:12px;color:var(--ink2);line-height:1.6}
+.mission-meta{display:flex;gap:1.5rem;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.mission-meta-item{font-size:11px;color:var(--ink3)}
+.mission-meta-item span{color:var(--ink2);font-weight:500}
+.lignes-table{width:100%;border-collapse:collapse;margin-bottom:1.5rem}
+.lignes-table th{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+.lignes-table th:last-child,.lignes-table td:last-child{text-align:right}
+.lignes-table td{padding:10px;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--line);vertical-align:top}
+.lignes-table td:first-child{color:var(--ink)}
+.td-mono{font-family:'DM Mono',monospace;font-size:12px}
+.lignes-table tr:last-child td{border-bottom:none}
+.totaux{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-bottom:2rem}
+.total-line{display:flex;justify-content:space-between;width:220px;font-size:13px;color:var(--ink2)}
+.total-val{font-family:'DM Mono',monospace;font-weight:500}
+.total-line.total-ht{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.total-line.total-final{font-size:15px;font-weight:600;color:var(--ink);margin-top:4px;padding-top:6px;border-top:2px solid var(--ink)}
+.facture-footer{background:var(--surface);border-top:1px solid var(--line);padding:1.25rem 2.5rem;display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+.footer-block-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--ink3);margin-bottom:6px}
+.footer-block-val{font-size:12px;color:var(--ink2);line-height:1.7;font-family:'DM Mono',monospace}
+.mention-legale{padding:1rem 2.5rem;font-size:10px;color:var(--ink3);line-height:1.6;border-top:1px solid var(--line);font-family:'DM Mono',monospace}
+@media print{body{background:white;padding:0}.form-panel,.preview-label,.actions,.import-banner{display:none!important}.app{display:block}.preview-panel{position:static}#facture{border:none;border-radius:0}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- FORM -->
+  <div class="form-panel">
+    <div class="form-title">Générateur de facture</div>
+
+    <!-- IMPORT CSV -->
+    <div class="import-banner">
+      <div class="import-banner-title">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#0C447C" stroke-width="1.5"><path d="M8 1v9M5 7l3 3 3-3M2 12v2h12v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Import depuis Google Sheets
+      </div>
+      <p>Exporte la ligne de ta mission depuis Sheets (Fichier → Télécharger → CSV), puis glisse-le ici pour pré-remplir automatiquement.</p>
+      <div class="import-drop" id="dropzone" onclick="document.getElementById('csvInput').click()" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleDrop(event)">
+        <input type="file" id="csvInput" accept=".csv" onchange="handleFile(this.files[0])">
+        <p>Glisser le CSV ici ou cliquer pour choisir</p>
+        <span>Fichier .csv exporté depuis Google Sheets</span>
+      </div>
+      <div class="import-success" id="import_success">Données importées avec succès</div>
+    </div>
+
+    <div class="section-label">Émetteur — Artisan</div>
+    <div class="field"><label>Nom / Raison sociale</label><input id="art_nom" type="text" placeholder="Paul Dupont" oninput="render()"></div>
+    <div class="field"><label>Statut juridique</label>
+      <select id="art_statut" onchange="render()">
+        <option>Micro-entreprise</option><option>Auto-entrepreneur</option>
+        <option>EIRL</option><option>SARL</option><option>SAS</option>
+      </select>
+    </div>
+    <div class="two-col">
+      <div class="field"><label>SIRET</label><input id="art_siret" type="text" placeholder="123 456 789 00012" oninput="render()"></div>
+      <div class="field"><label>N° RC Pro</label><input id="art_assurance" type="text" placeholder="RC-2024-XXXXX" oninput="render()"></div>
+    </div>
+    <div class="field"><label>Adresse</label><input id="art_adresse" type="text" placeholder="12 rue de la Paix, 75001 Paris" oninput="render()"></div>
+    <div class="two-col">
+      <div class="field"><label>Téléphone</label><input id="art_tel" type="text" placeholder="06 XX XX XX XX" oninput="render()"></div>
+      <div class="field"><label>Email</label><input id="art_email" type="text" placeholder="paul@email.com" oninput="render()"></div>
+    </div>
+    <div class="field"><label>RIB / IBAN</label><input id="art_iban" type="text" placeholder="FR76 XXXX XXXX XXXX XXXX XXXX XXX" oninput="render()"></div>
+    <div class="tva-toggle">
+      <input type="checkbox" id="tva_toggle" onchange="toggleTVA()">
+      <label for="tva_toggle">Assujetti à la TVA</label>
+    </div>
+    <div id="tva_fields" style="display:none">
+      <div class="two-col">
+        <div class="field"><label>N° TVA intra.</label><input id="art_tva" type="text" placeholder="FR XX 123456789" oninput="render()"></div>
+        <div class="field"><label>Taux TVA (%)</label><input id="taux_tva" type="number" value="20" min="0" max="100" oninput="render()"></div>
+      </div>
+    </div>
+
+    <div class="section-label">Facture</div>
+    <div class="two-col">
+      <div class="field"><label>Numéro de facture</label><input id="fac_num" type="text" placeholder="FAC-2026-001" oninput="render()"></div>
+      <div class="field"><label>Date d'émission</label><input id="fac_date" type="date" oninput="render()"></div>
+    </div>
+    <div class="two-col">
+      <div class="field"><label>Date d'intervention</label><input id="fac_date_inter" type="date" oninput="render()"></div>
+      <div class="field"><label>Échéance paiement</label><input id="fac_echeance" type="date" oninput="render()"></div>
+    </div>
+
+    <div class="section-label">Client</div>
+    <div class="field"><label>Nom / Raison sociale</label><input id="cli_nom" type="text" placeholder="Mme Dupont Marie" oninput="render()"></div>
+    <div class="field"><label>Adresse</label><input id="cli_adresse" type="text" placeholder="28 avenue Victor Hugo, 75016 Paris" oninput="render()"></div>
+    <div class="field"><label>Téléphone</label><input id="cli_tel" type="text" placeholder="06 XX XX XX XX" oninput="render()"></div>
+
+    <div class="section-label">Mission</div>
+    <div class="field"><label>Intitulé</label><input id="miss_titre" type="text" placeholder="Débouchage canalisation principale" oninput="render()"></div>
+    <div class="field"><label>Description</label><textarea id="miss_desc" placeholder="Détail de l'intervention réalisée..." oninput="render()"></textarea></div>
+    <div class="two-col">
+      <div class="field"><label>ID mission (Sheets)</label><input id="miss_id" type="text" placeholder="M-0007" oninput="render()"></div>
+      <div class="field"><label>Adresse intervention</label><input id="miss_adresse" type="text" placeholder="3 rue de Lappe, 75011" oninput="render()"></div>
+    </div>
+
+    <div class="section-label">Lignes de facturation</div>
+    <div class="lignes-header">
+      <span>Désignation</span><span>Qté</span><span>Prix unit.</span><span></span>
+    </div>
+    <div id="lignes_container"></div>
+    <button class="add-ligne-btn" onclick="addLigne()">+ Ajouter une ligne</button>
+
+    <div class="section-label">Paiement</div>
+    <div class="field"><label>Mode de paiement</label>
+      <select id="paiement_mode" onchange="render()">
+        <option>Virement bancaire</option><option>Chèque</option>
+        <option>Espèces</option><option>Carte bancaire</option>
+      </select>
+    </div>
+    <div class="field"><label>Pénalités de retard</label><input id="penalites" type="text" value="3 fois le taux d'intérêt légal" oninput="render()"></div>
+
+    <div class="actions">
+      <button class="btn btn-outline" onclick="window.print()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6V2h8v4M4 12H2V7h12v5h-2M4 10h8v4H4v-4z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Imprimer
+      </button>
+      <button class="btn btn-solid" onclick="exportPDF()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1h6l4 4v10H2V1h2M8 1v5h5M8 8v5M6 11l2 2 2-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Exporter PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- PREVIEW -->
+  <div class="preview-panel">
+    <div class="preview-label">Aperçu en temps réel</div>
+    <div id="facture">
+      <div class="facture-header">
+        <div>
+          <div class="artisan-name" id="p_art_nom">Nom de l'artisan</div>
+          <div class="artisan-details" id="p_art_details">—</div>
+        </div>
+        <div class="facture-meta">
+          <div class="facture-word">Facture</div>
+          <div class="facture-num" id="p_fac_num">FAC-2026-001</div>
+          <div class="facture-date" id="p_fac_date">—</div>
+        </div>
+      </div>
+      <div class="facture-body">
+        <div class="parties">
+          <div>
+            <div class="partie-label">Émetteur</div>
+            <div class="partie-name" id="p_emit_nom">—</div>
+            <div class="partie-details" id="p_emit_details">—</div>
+          </div>
+          <div>
+            <div class="partie-label">Destinataire</div>
+            <div class="partie-name" id="p_cli_nom">—</div>
+            <div class="partie-details" id="p_cli_details">—</div>
+          </div>
+        </div>
+        <div class="mission-bloc">
+          <div class="mission-titre-label">Objet</div>
+          <div class="mission-titre-val" id="p_miss_titre">—</div>
+          <div class="mission-desc" id="p_miss_desc"></div>
+          <div class="mission-meta">
+            <div class="mission-meta-item">Réf. : <span id="p_miss_id">—</span></div>
+            <div class="mission-meta-item">Adresse : <span id="p_miss_adresse">—</span></div>
+            <div class="mission-meta-item">Intervention : <span id="p_miss_date_inter">—</span></div>
+          </div>
+        </div>
+        <table class="lignes-table">
+          <thead>
+            <tr>
+              <th>Désignation</th>
+              <th style="text-align:center">Qté</th>
+              <th style="text-align:right">P.U. HT</th>
+              <th style="text-align:right">Total HT</th>
+            </tr>
+          </thead>
+          <tbody id="p_lignes_body"></tbody>
+        </table>
+        <div class="totaux" id="p_totaux"></div>
+      </div>
+      <div class="facture-footer">
+        <div>
+          <div class="footer-block-label">Paiement</div>
+          <div class="footer-block-val" id="p_paiement">—</div>
+        </div>
+        <div>
+          <div class="footer-block-label">Conditions</div>
+          <div class="footer-block-val" id="p_conditions">—</div>
+        </div>
+      </div>
+      <div class="mention-legale" id="p_mention">—</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let lignes=[{desc:"Main d'œuvre — intervention",qty:1,pu:''},{desc:'Déplacement',qty:1,pu:''}];
+
+// ── Colonnes attendues dans le CSV Sheets ──────────────────────────────────
+// Correspond aux en-têtes de l'onglet DEMANDES
+const COL={
+  id:'ID_Mission', date:'Date', client:'Client_Nom', tel:'Téléphone',
+  adresse:'Adresse', type:'Type', soustype:'Sous-type', prix:'Prix_Réel (€)',
+  artisan:'Artisan_Assigné', date_inter:'Date', desc:'Description'
+};
+
+// ── CSV import ─────────────────────────────────────────────────────────────
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag-over');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.name.endsWith('.csv')) handleFile(f);
+}
+
+function handleFile(file){
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>parseCSV(e.target.result);
+  reader.readAsText(file,'UTF-8');
+}
+
+function parseCSV(text){
+  const lines=text.trim().split('\n');
+  if(lines.length<2) return;
+  const headers=lines[0].split(',').map(h=>h.replace(/^"|"$/g,'').trim());
+
+  // Trouver la première ligne non vide avec un ID_Mission
+  let dataLine=null;
+  for(let i=1;i<lines.length;i++){
+    const vals=splitCSVLine(lines[i]);
+    const idIdx=headers.indexOf('ID_Mission');
+    if(idIdx>=0&&vals[idIdx]&&vals[idIdx].startsWith('M-')){
+      dataLine=vals; break;
+    }
+  }
+  if(!dataLine){
+    // Prendre simplement la première ligne de données
+    dataLine=splitCSVLine(lines[1]);
+  }
+
+  function get(colName){
+    const idx=headers.indexOf(colName);
+    return idx>=0?(dataLine[idx]||'').replace(/^"|"$/g,'').trim():'';
+  }
+
+  // Remplir les champs mission / client
+  setVal('miss_id', get('ID_Mission'));
+  setVal('cli_nom', get('Client_Nom'));
+  setVal('cli_tel', get('Téléphone'));
+  setVal('cli_adresse', get('Adresse'));
+  setVal('miss_adresse', get('Adresse'));
+
+  const type=get('Type');
+  const soustype=get('Sous-type');
+  setVal('miss_titre', soustype?`${type} — ${soustype}`:type);
+  setVal('miss_desc', get('Description'));
+
+  // Artisan
+  const artisan=get('Artisan_Assigné');
+  if(artisan) setVal('art_nom', artisan);
+
+  // Prix → ligne main d'œuvre
+  const prix=get('Prix_Réel (€)');
+  if(prix&&!isNaN(parseFloat(prix))){
+    lignes[0].pu=parseFloat(prix);
+    renderLignes();
+  }
+
+  // Date
+  const dateRaw=get('Date');
+  if(dateRaw){
+    // Format FR → ISO
+    const parts=dateRaw.split('/');
+    if(parts.length===3){
+      const iso=`${parts[2].length===2?'20'+parts[2]:parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`;
+      setVal('fac_date_inter',iso);
+    }
+  }
+
+  // Numéro de facture auto
+  const missionId=get('ID_Mission');
+  if(missionId){
+    const num=missionId.replace('M-','');
+    setVal('fac_num',`FAC-${new Date().getFullYear()}-${num}`);
+  }
+
+  document.getElementById('import_success').style.display='block';
+  setTimeout(()=>document.getElementById('import_success').style.display='none',3000);
+  render();
+}
+
+function splitCSVLine(line){
+  const result=[];
+  let cur='',inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){inQ=!inQ;}
+    else if(c===','&&!inQ){result.push(cur);cur='';}
+    else cur+=c;
+  }
+  result.push(cur);
+  return result;
+}
+
+// ── URL params (depuis Apps Script) ───────────────────────────────────────
+function loadFromURL(){
+  const p=new URLSearchParams(window.location.search);
+  const map={
+    miss_id:'id', cli_nom:'client', cli_tel:'tel', cli_adresse:'adresse',
+    miss_adresse:'adresse', miss_titre:'type', miss_desc:'desc',
+    art_nom:'artisan', fac_date_inter:'date', fac_num:'facnum',
+    art_siret:'siret', art_tel:'arttel', art_email:'artemail',
+    art_adresse:'artadresse', art_assurance:'assurance', art_iban:'iban'
+  };
+  let found=false;
+  Object.entries(map).forEach(([field,param])=>{
+    const val=p.get(param);
+    if(val){setVal(field,val);found=true;}
+  });
+  const prix=p.get('prix');
+  if(prix&&!isNaN(parseFloat(prix))){
+    lignes[0].pu=parseFloat(prix);
+    renderLignes();
+  }
+  if(found) render();
+}
+
+function setVal(id,val){
+  const el=document.getElementById(id);
+  if(el) el.value=val;
+}
+
+// ── Lignes ─────────────────────────────────────────────────────────────────
+function addLigne(){lignes.push({desc:'',qty:1,pu:''});renderLignes();render();}
+function removeLigne(i){lignes.splice(i,1);renderLignes();render();}
+
+function renderLignes(){
+  const c=document.getElementById('lignes_container');
+  c.innerHTML='';
+  lignes.forEach((l,i)=>{
+    const row=document.createElement('div');
+    row.className='ligne-row';
+    row.innerHTML=`
+      <input type="text" placeholder="Description" value="${l.desc}" oninput="lignes[${i}].desc=this.value;render()">
+      <input type="number" placeholder="1" value="${l.qty||1}" min="1" oninput="lignes[${i}].qty=parseFloat(this.value)||1;render()" style="text-align:center">
+      <input type="number" placeholder="0.00" value="${l.pu}" min="0" step="0.01" oninput="lignes[${i}].pu=parseFloat(this.value)||'';render()" style="text-align:right">
+      <button class="remove-btn" onclick="removeLigne(${i})">×</button>`;
+    c.appendChild(row);
+  });
+}
+
+function toggleTVA(){
+  const on=document.getElementById('tva_toggle').checked;
+  document.getElementById('tva_fields').style.display=on?'block':'none';
+  render();
+}
+
+// ── Render preview ─────────────────────────────────────────────────────────
+function fmt(n){return new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' €';}
+function fmtDate(s){if(!s)return '—';const d=new Date(s);return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'});}
+
+function render(){
+  const tvaOn=document.getElementById('tva_toggle').checked;
+  const tauxTVA=(parseFloat(document.getElementById('taux_tva')?.value)||20)/100;
+
+  const artNom=document.getElementById('art_nom').value||'Nom de l\'artisan';
+  document.getElementById('p_art_nom').textContent=artNom;
+  document.getElementById('p_emit_nom').textContent=artNom;
+
+  const artStatut=document.getElementById('art_statut').value;
+  const artSiret=document.getElementById('art_siret').value;
+  const artAdresse=document.getElementById('art_adresse').value;
+  const artTel=document.getElementById('art_tel').value;
+  const artEmail=document.getElementById('art_email').value;
+  const artAssurance=document.getElementById('art_assurance').value;
+  const artIban=document.getElementById('art_iban').value;
+  const artTVA=document.getElementById('art_tva')?.value||'';
+
+  let artDet=[artStatut];
+  if(artSiret) artDet.push('SIRET : '+artSiret);
+  if(tvaOn&&artTVA) artDet.push('TVA : '+artTVA);
+  if(artAdresse) artDet.push(artAdresse);
+  if(artTel) artDet.push(artTel);
+  if(artEmail) artDet.push(artEmail);
+  document.getElementById('p_art_details').innerHTML=artDet.join('<br>');
+
+  let emitDet=[artStatut];
+  if(artSiret) emitDet.push('SIRET : '+artSiret);
+  if(artAdresse) emitDet.push(artAdresse);
+  if(artTel) emitDet.push(artTel);
+  if(artEmail) emitDet.push(artEmail);
+  if(artAssurance) emitDet.push('RC Pro : '+artAssurance);
+  document.getElementById('p_emit_details').innerHTML=emitDet.join('<br>');
+
+  const facNum=document.getElementById('fac_num').value||'FAC-2026-001';
+  document.getElementById('p_fac_num').textContent=facNum;
+  const facDate=document.getElementById('fac_date').value;
+  document.getElementById('p_fac_date').textContent=facDate?'Émise le '+fmtDate(facDate):'—';
+
+  document.getElementById('p_cli_nom').textContent=document.getElementById('cli_nom').value||'—';
+  const cliA=document.getElementById('cli_adresse').value;
+  const cliT=document.getElementById('cli_tel').value;
+  document.getElementById('p_cli_details').innerHTML=[cliA,cliT].filter(Boolean).join('<br>')||'—';
+
+  document.getElementById('p_miss_titre').textContent=document.getElementById('miss_titre').value||'—';
+  document.getElementById('p_miss_desc').textContent=document.getElementById('miss_desc').value;
+  document.getElementById('p_miss_id').textContent=document.getElementById('miss_id').value||'—';
+  document.getElementById('p_miss_adresse').textContent=document.getElementById('miss_adresse').value||'—';
+  document.getElementById('p_miss_date_inter').textContent=fmtDate(document.getElementById('fac_date_inter').value);
+
+  const tbody=document.getElementById('p_lignes_body');
+  tbody.innerHTML='';
+  let totalHT=0;
+  lignes.forEach(l=>{
+    const pu=parseFloat(l.pu)||0;
+    const qty=parseFloat(l.qty)||1;
+    const tot=pu*qty;
+    totalHT+=tot;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${l.desc||'—'}</td><td style="text-align:center"><span class="td-mono">${qty}</span></td><td style="text-align:right"><span class="td-mono">${pu?fmt(pu):'—'}</span></td><td style="text-align:right"><span class="td-mono">${tot?fmt(tot):'—'}</span></td>`;
+    tbody.appendChild(tr);
+  });
+
+  const totDiv=document.getElementById('p_totaux');
+  if(tvaOn){
+    const tva=totalHT*tauxTVA;
+    totDiv.innerHTML=`
+      <div class="total-line total-ht"><span>Total HT</span><span class="total-val">${fmt(totalHT)}</span></div>
+      <div class="total-line"><span>TVA (${Math.round(tauxTVA*100)} %)</span><span class="total-val">${fmt(tva)}</span></div>
+      <div class="total-line total-final"><span>Total TTC</span><span class="total-val">${fmt(totalHT+tva)}</span></div>`;
+  } else {
+    totDiv.innerHTML=`
+      <div class="total-line total-ht"><span>Montant HT</span><span class="total-val">${fmt(totalHT)}</span></div>
+      <div class="total-line total-final"><span>Total à régler</span><span class="total-val">${fmt(totalHT)}</span></div>`;
+  }
+
+  const mode=document.getElementById('paiement_mode').value;
+  const echeance=document.getElementById('fac_echeance').value;
+  let payLines=[mode];
+  if(artIban) payLines.push(artIban);
+  if(echeance) payLines.push('Échéance : '+fmtDate(echeance));
+  document.getElementById('p_paiement').innerHTML=payLines.join('<br>');
+  document.getElementById('p_conditions').innerHTML=`Pénalités de retard :<br>${document.getElementById('penalites').value}<br>Indemnité forfaitaire : 40 €`;
+
+  let mention=[];
+  if(!tvaOn) mention.push('TVA non applicable — Art. 293 B du CGI');
+  if(artAssurance) mention.push('RC Pro : '+artAssurance);
+  mention.push('Généré le '+new Date().toLocaleDateString('fr-FR'));
+  document.getElementById('p_mention').textContent=mention.join('  ·  ');
+}
+
+function exportPDF(){
+  const el=document.getElementById('facture');
+  const num=document.getElementById('fac_num').value||'facture';
+  const art=document.getElementById('art_nom').value||'artisan';
+  const opt={
+    margin:[10,10,10,10],
+    filename:`${num}_${art.replace(/\s+/g,'_')}.pdf`,
+    image:{type:'jpeg',quality:0.98},
+    html2canvas:{scale:2,useCORS:true},
+    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}
+  };
+  html2pdf().set(opt).from(el).save();
+}
+
+// Init
+renderLignes();
+document.getElementById('fac_date').value=new Date().toISOString().split('T')[0];
+const ec=new Date();ec.setDate(ec.getDate()+30);
+document.getElementById('fac_echeance').value=ec.toISOString().split('T')[0];
+document.getElementById('fac_num').value='FAC-'+new Date().getFullYear()+'-001';
+loadFromURL();
+render();
+</script>
+</body>
+</html>
